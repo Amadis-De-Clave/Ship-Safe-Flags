@@ -177,6 +177,9 @@ Open:
 - UI: http://localhost:5173
 - API: http://localhost:3000
 
+For production-like containers and the access-control requirements before serving
+users, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
 ## API quick examples
 ```bash
 curl -X POST http://localhost:3000/api/admin/flags \
