@@ -170,13 +170,13 @@ function App() {
       <aside>
         <h2>ShipSafe Flags</h2>
         <form onSubmit={createFlag}>
-          <h3>Create Flag</h3>
-          <input value={createKey} onChange={(e) => setCreateKey(e.target.value)} placeholder="flag-key" />
-          <input value={createName} onChange={(e) => setCreateName(e.target.value)} placeholder="display name" />
-          <input value={createDescription} onChange={(e) => setCreateDescription(e.target.value)} placeholder="description" />
-          <button type="submit">Create</button>
+          <h3>Create a feature switch</h3>
+          <input value={createKey} onChange={(e) => setCreateKey(e.target.value)} placeholder="switch-key" aria-label="Switch key" />
+          <input value={createName} onChange={(e) => setCreateName(e.target.value)} placeholder="name" aria-label="Switch name" />
+          <input value={createDescription} onChange={(e) => setCreateDescription(e.target.value)} placeholder="description" aria-label="Switch description" />
+          <button type="submit">Create switch</button>
         </form>
-        <h3>Flags</h3>
+        <h3>Feature switches</h3>
         {flags.map((flag) => (
           <button key={flag.key} className={selectedKey === flag.key ? 'active' : ''} onClick={() => setSelectedKey(flag.key)}>
             {flag.key}
@@ -185,45 +185,47 @@ function App() {
       </aside>
 
       <main>
-        {!selectedFlag && <p>No flags yet.</p>}
+        {!selectedFlag && <p>No feature switches yet.</p>}
         {selectedFlag && selectedState && (
           <>
             <h2>{selectedFlag.name}</h2>
             <div className="env-row">
               {(['dev', 'staging', 'prod'] as Env[]).map((env) => (
                 <button key={env} className={selectedEnv === env ? 'active' : ''} onClick={() => setSelectedEnv(env)}>
-                  {env} v{selectedFlag.environments[env].version}
+                  {({ dev: 'Development', staging: 'Testing', prod: 'Production' })[env]} v{selectedFlag.environments[env].version}
                 </button>
               ))}
             </div>
 
             <form onSubmit={saveConfig} className="card">
-              <label><input name="enabled" type="checkbox" defaultChecked={selectedState.config.enabled} /> Enabled</label>
-              <label><input name="killSwitch" type="checkbox" defaultChecked={selectedState.config.killSwitch} /> Emergency off</label>
-              <label>Allowlist <input name="allowlist" defaultValue={selectedState.config.allowlist.join(',')} /></label>
-              <label>Denylist <input name="denylist" defaultValue={selectedState.config.denylist.join(',')} /></label>
-              <label>Countries (in) <input name="countries" defaultValue={(selectedState.config.attributeRules[0]?.values ?? []).join(',')} /></label>
-              <label>Allow emails <input name="allowEmails" defaultValue={(selectedState.config.allowEmails ?? []).join(',')} /></label>
-              <label>Deny emails <input name="denyEmails" defaultValue={(selectedState.config.denyEmails ?? []).join(',')} /></label>
-              <label>Allow email domains <input name="allowEmailDomains" defaultValue={(selectedState.config.allowEmailDomains ?? []).join(',')} /></label>
-              <label>Deny email domains <input name="denyEmailDomains" defaultValue={(selectedState.config.denyEmailDomains ?? []).join(',')} /></label>
-              <label>Percentage <input name="percentageRollout" type="number" min={0} max={100} defaultValue={selectedState.config.percentageRollout} /></label>
-              <label>Salt <input name="salt" defaultValue={selectedState.config.salt} /></label>
+              <label><input name="enabled" type="checkbox" defaultChecked={selectedState.config.enabled} /> Turn on</label>
+              <label><input name="killSwitch" type="checkbox" defaultChecked={selectedState.config.killSwitch} /> Turn off for everyone</label>
+              <p>Separate multiple entries with commas.</p>
+              <label>People allowed (IDs) <input name="allowlist" defaultValue={selectedState.config.allowlist.join(',')} /></label>
+              <label>People blocked (IDs) <input name="denylist" defaultValue={selectedState.config.denylist.join(',')} /></label>
+              <label>Allowed countries <input name="countries" defaultValue={(selectedState.config.attributeRules[0]?.values ?? []).join(',')} /></label>
+              <label>Allowed email addresses <input name="allowEmails" defaultValue={(selectedState.config.allowEmails ?? []).join(',')} /></label>
+              <label>Blocked email addresses <input name="denyEmails" defaultValue={(selectedState.config.denyEmails ?? []).join(',')} /></label>
+              <label>Allowed email domains <input name="allowEmailDomains" defaultValue={(selectedState.config.allowEmailDomains ?? []).join(',')} /></label>
+              <label>Blocked email domains <input name="denyEmailDomains" defaultValue={(selectedState.config.denyEmailDomains ?? []).join(',')} /></label>
+              <label>Percent of people included <input name="percentageRollout" type="number" min={0} max={100} defaultValue={selectedState.config.percentageRollout} /></label>
+              <label>Assignment key <input name="salt" defaultValue={selectedState.config.salt} /></label>
+              <p>Changing this key can change which people are included.</p>
               {saveError && <p role="alert">{saveError}</p>}
-              <button type="submit">Save {selectedEnv}</button>
+              <button type="submit">Save changes</button>
             </form>
 
             <section className="card">
-              <h3>Evaluation panel</h3>
-              <input value={evalUser} onChange={(e) => setEvalUser(e.target.value)} placeholder="user id" />
-              <input value={evalEmail} onChange={(e) => setEvalEmail(e.target.value)} placeholder="email (optional)" />
-              <input value={evalCountry} onChange={(e) => setEvalCountry(e.target.value)} placeholder="country" />
-              <button onClick={runEval}>Evaluate</button>
+              <h3>Test this switch</h3>
+              <input value={evalUser} onChange={(e) => setEvalUser(e.target.value)} placeholder="Person's ID" aria-label="Person's ID" />
+              <input value={evalEmail} onChange={(e) => setEvalEmail(e.target.value)} placeholder="Email address (optional)" aria-label="Email address" />
+              <input value={evalCountry} onChange={(e) => setEvalCountry(e.target.value)} placeholder="Country" aria-label="Country" />
+              <button onClick={runEval}>Check result</button>
               {evalResult && <pre>{JSON.stringify(evalResult, null, 2)}</pre>}
             </section>
 
             <section className="card">
-              <h3>Audit history</h3>
+              <h3>Change history</h3>
               {audit.slice(0, 10).map((item) => (
                 <p key={item.id}>{item.environment} v{item.version} by {item.actor} - {item.reason}</p>
               ))}
