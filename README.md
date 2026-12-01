@@ -1,8 +1,15 @@
-# ShipSafe Flags (v1 scaffold)
+# ShipSafe Flags
 
 [![CI](https://github.com/Professional-JFR/ShipSafeFlags/actions/workflows/ci.yml/badge.svg)](https://github.com/Professional-JFR/ShipSafeFlags/actions/workflows/ci.yml)
 
-A small but production-style feature flag control plane + evaluation API with a React admin UI.
+ShipSafe Flags is a small example of a tool for turning software features on or off
+without changing the application itself. It lets you choose which people can see a
+feature, make changes for different environments, and review the change history.
+For example, a team could try a new checkout page with a small group first.
+
+This is a project to explore and run locally, not a public service. Its current
+role headers are not real authentication; see [Access control](#access-control)
+before considering any broader use.
 
 ## Stack
 - TypeScript monorepo (`apps/api`, `apps/web`)
@@ -32,12 +39,14 @@ A small but production-style feature flag control plane + evaluation API with a 
                                    +------------------+
 ```
 
-## Targeting + rollout controls (v1)
+## Choosing who sees a feature
 
-Each environment (`dev`, `staging`, `prod`) has its own config, so environment scoping is `enabled` per environment; evaluation requests must include `environment`.
+Each environment (`dev`, `staging`, and `prod`) has its own settings. For example,
+a feature can be on for development but off in production. Requests to check a
+feature must specify an environment.
 
-### Evaluation flow and precedence
-Implemented in `apps/api/src/evaluator.ts`:
+### How the decision is made
+The rules in `apps/api/src/evaluator.ts` are checked in this order:
 1. `killSwitch=true` => off
 2. `enabled=false` for the requested environment => off
 3. **Deny rules** (hard off): `denylist` (userId), `denyEmails`, `denyEmailDomains`
@@ -46,7 +55,11 @@ Implemented in `apps/api/src/evaluator.ts`:
 6. Deterministic percentage rollout (`percentageRollout`, integer 0..100)
 7. Default => on
 
-Deny always beats allow; allow beats rollout. Rollout buckets by a stable key: `userId`, else `email` (lowercased), else `anonymousId`. With no identifier the flag is off unless rollout is 100.
+Blocked entries always take priority over allowed entries. Allowed entries take
+priority over the percentage setting. For percentage-based releases, the same user
+normally gets the same result each time: the service uses `userId`, then `email`,
+then `anonymousId` to identify them. With no identifier, the feature is off unless
+the percentage is 100.
 
 ### Example payloads
 ```json
@@ -74,11 +87,11 @@ Every `/api/evaluate` call emits one JSON log line: `type`, `flagKey`, `environm
 ### Migration / backward compatibility
 No DB migration is needed (configs are JSONB). Existing configs without `percentageRollout` behave as 100%, without email/domain lists as empty lists; an environment with no stored config is treated as enabled at 100%. Existing endpoints are unchanged, except that 400 validation errors are now structured as above.
 
-## Vertical slice shipped
+## What you can try
 1. Create a flag (`POST /api/admin/flags`)
-2. Evaluate flag (`POST /api/evaluate`)
-3. Update env config with optimistic concurrency (`PUT /api/admin/flags/:key/environments/:env`)
-4. UI updates near-real-time through SSE
+2. Check whether a feature is on for a person (`POST /api/evaluate`)
+3. Change an environment's settings, with a version check to avoid overwriting someone else's changes (`PUT /api/admin/flags/:key/environments/:env`)
+4. See updates in the interface without refreshing the page
 
 ## Data model / migrations
 Migration: `apps/api/migrations/001_init.sql`
@@ -104,11 +117,14 @@ Migration: `apps/api/migrations/001_init.sql`
 - **Backend restart during config changes**: Postgres is source of truth; cache rebuilds from DB
 - **High eval traffic**: stateless eval endpoint + memory cache avoids DB read per request
 
-## RBAC (simple)
-Header-based role checks:
+## Access control
+The API reads roles from request headers:
 - `viewer`: read-only
 - `developer`: create/update non-prod
 - `admin`: required for prod updates
+
+These headers can be supplied by a caller, so they do not prove a person's identity.
+They are suitable for the local example only, not for protecting an exposed service.
 
 ## Why companies care
 | Feature | Why needed | Incident/risk prevented | Trade-off |
@@ -120,14 +136,13 @@ Header-based role checks:
 | Environment-specific config | Safer promotion path | Dev rules accidentally hitting prod | More config surface to manage |
 | SSE updates | Faster incident response in UI | Operators working on stale state | One-way channel only |
 
-## How this differs from a toy feature flag demo
-- Versioned environment configs with optimistic concurrency
-- Explicit precedence with deterministic rollout hashing
-- Audit trail snapshots for every change
-- Role-gated production updates
-- SSE near-real-time refresh
-- Caching + invalidation strategy documented and implemented
-- Unit + integration tests + CI workflow
+## What the example includes
+- Separate settings and version checks for each environment
+- Clear rules for deciding who can see a feature
+- A history of changes
+- Simple role checks for demonstration, not verified identities
+- Automatic interface updates
+- Automated tests and checks
 
 ## Benchmark approach/results (initial)
 Approach:
@@ -176,6 +191,8 @@ CI (`.github/workflows/ci.yml`) runs these same lint/test/build commands on ever
 Open:
 - UI: http://localhost:5173
 - API: http://localhost:3000
+
+For a private container setup and the access-control notes, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## API quick examples
 ```bash

@@ -17,6 +17,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      target: build
     environment:
       DATABASE_URL: postgresql://shipsafe@postgres:5432/shipsafe
       PORT: 3000
@@ -31,8 +32,10 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+      target: build
     environment:
       VITE_API_URL: http://api:3000
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
     depends_on:
       - api
     ports:
