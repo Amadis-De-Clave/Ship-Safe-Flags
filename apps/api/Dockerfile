@@ -14,5 +14,6 @@ COPY apps/api/package.json ./apps/api/package.json
 RUN npm ci --omit=dev
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/api/migrations ./apps/api/migrations
+COPY --from=build /app/apps/api/scripts ./apps/api/scripts
 EXPOSE 3000
 CMD ["npm", "run", "-w", "apps/api", "start"]
