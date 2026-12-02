@@ -1,6 +1,6 @@
 # ShipSafe Flags
 
-[![CI](https://github.com/Professional-JFR/ShipSafeFlags/actions/workflows/ci.yml/badge.svg)](https://github.com/Professional-JFR/ShipSafeFlags/actions/workflows/ci.yml)
+[![CI](https://github.com/Amadis-De-Clave/ShipSafeFlags/actions/workflows/ci.yml/badge.svg)](https://github.com/Amadis-De-Clave/ShipSafeFlags/actions/workflows/ci.yml)
 
 ShipSafe Flags is a small example of a tool for turning software features on or off
 without changing the application itself. It lets you choose which people can see a
