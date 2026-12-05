@@ -229,10 +229,8 @@ function App({ keycloak }: { keycloak: Keycloak }) {
     <div className="layout">
       <aside>
         <h2>ShipSafe Flags</h2>
-<<<<<<< HEAD
-	<a href="/demo/index.html">Open checkout demo</a>
-	<button type="button" onClick={() => void keycloak.logout()}>Sign out</button>
->>>>>>> origin/main
+        <a href="/demo/index.html">Open checkout demo</a>
+        <button type="button" onClick={() => void keycloak.logout()}>Sign out</button>
         <form onSubmit={createFlag}>
           <h3>Create a feature switch</h3>
           <input value={createKey} onChange={(e) => setCreateKey(e.target.value)} placeholder="switch-key" aria-label="Switch key" />
