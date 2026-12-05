@@ -39,6 +39,7 @@ jobs:
       - run: npm run -w apps/api lint
       - run: npm run -w apps/api test
       - run: npm run -w apps/web lint
+      - run: npm run -w apps/web test
       - run: npm run -w apps/web build
 
   docker:

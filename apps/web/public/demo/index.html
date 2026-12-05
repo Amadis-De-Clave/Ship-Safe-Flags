@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout demo - ShipSafe Flags</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Checkout demo</h1>
+        <p>Two simulated customers use the same application. A ShipSafe flag chooses which checkout each sees.</p>
+        <p><a href="/">Open the flag admin</a> | Demo only: no payment is processed.</p>
+      </header>
+      <form id="settings">
+        <label>Flag key <input name="flagKey" value="new-checkout" required></label>
+        <label>Environment
+          <select name="environment">
+            <option value="dev">Development</option>
+            <option value="staging">Testing</option>
+            <option value="prod">Production</option>
+          </select>
+        </label>
+        <label>First customer ID <input name="firstUser" value="user_123" required></label>
+        <label>Second customer ID <input name="secondUser" value="user_456" required></label>
+        <label>Country for both customers <input name="country" value="US" required></label>
+        <button type="submit">Refresh checkout views</button>
+      </form>
+      <p>After changing or rolling back the flag in the admin, refresh these views to evaluate again. If evaluation fails or times out, the demo uses standard checkout and shows the error.</p>
+      <p id="status" role="status" aria-live="polite"></p>
+      <section id="customers" aria-label="Customer checkout views" class="customers"></section>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -229,6 +229,7 @@ function App({ keycloak }: { keycloak: Keycloak }) {
     <div className="layout">
       <aside>
         <h2>ShipSafe Flags</h2>
+        <a href="/demo/index.html">Open checkout demo</a>
         <button type="button" onClick={() => void keycloak.logout()}>Sign out</button>
         <form onSubmit={createFlag}>
           <h3>Create a feature switch</h3>
