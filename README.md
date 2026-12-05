@@ -183,6 +183,7 @@ npm ci
 npm run -w apps/api lint
 npm run -w apps/api test
 npm run -w apps/web lint
+npm run -w apps/web test
 npm run -w apps/web build
 docker compose up --build
 ```
@@ -192,6 +193,18 @@ CI (`.github/workflows/ci.yml`) runs these same lint/test/build commands on ever
 Open:
 - UI: http://localhost:5173
 - API: http://localhost:3000
+- Checkout consumer demo: http://localhost:5173/demo/index.html
+
+## Checkout consumer demo
+
+The separate checkout demo evaluates a flag for two simulated customers and shows either an express one-step checkout or a standard two-step checkout. No payment is processed. To try targeting and rollback:
+
+1. In the admin UI, create a flag with key `new-checkout`.
+2. Select its development environment. Turn it on, set **People allowed (IDs)** to `user_123`, **Allowed countries** to `US`, and **Percent of people included** to `0`; save.
+3. Open `/demo/index.html` and refresh the checkout views. The default first customer sees express checkout; the second sees standard checkout. You can try other IDs or percentages.
+4. Change the flag or restore an older version from change history, then refresh the demo views. The new decisions and configuration versions appear without redeploying the demo.
+
+The demo requests the evaluation API each time views are refreshed; it does not cache or automatically refresh decisions. Network errors, non-success responses, malformed responses, and a three-second timeout all display an error and fall back to standard checkout. Client-side feature flags are not authorization, and this example must not be used to protect sensitive functionality or data.
 
 For a private container setup and the access-control notes, see [DEPLOYMENT.md](DEPLOYMENT.md).
 

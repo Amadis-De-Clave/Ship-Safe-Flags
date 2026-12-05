@@ -210,6 +210,7 @@ function App() {
     <div className="layout">
       <aside>
         <h2>ShipSafe Flags</h2>
+        <a href="/demo/index.html">Open checkout demo</a>
         <form onSubmit={createFlag}>
           <h3>Create a feature switch</h3>
           <input value={createKey} onChange={(e) => setCreateKey(e.target.value)} placeholder="switch-key" aria-label="Switch key" />
