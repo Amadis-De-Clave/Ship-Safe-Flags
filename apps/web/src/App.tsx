@@ -34,6 +34,7 @@ type Audit = {
   actor: string;
   reason: string;
   createdAt: string;
+  afterConfig: Config;
 };
 
 const defaultConfig = (key: string, env: Env): Config => ({
@@ -57,6 +58,9 @@ function App() {
   const [evalUser, setEvalUser] = useState('user_123');
   const [evalEmail, setEvalEmail] = useState('');
   const [saveError, setSaveError] = useState('');
+  const [rollbackReason, setRollbackReason] = useState('');
+  const [rollbackError, setRollbackError] = useState('');
+  const [rollingBack, setRollingBack] = useState(false);
   const [evalCountry, setEvalCountry] = useState('US');
   const [evalResult, setEvalResult] = useState<any>(null);
 
@@ -78,7 +82,7 @@ function App() {
       if (selectedKey) fetchAudit(selectedKey);
     });
     return () => stream.close();
-  }, []);
+  }, [selectedKey]);
 
   const fetchAudit = async (key: string) => {
     const response = await fetch(`/api/admin/flags/${key}/audit`);
@@ -165,6 +169,43 @@ function App() {
     setEvalResult(await response.json());
   };
 
+  const rollback = async (item: Audit) => {
+    if (!selectedFlag || !selectedState || rollingBack) return;
+    if (!rollbackReason.trim()) {
+      setRollbackError('Enter a reason for the rollback.');
+      return;
+    }
+    if (!window.confirm(`Restore ${selectedFlag.key} in ${selectedEnv} to version ${item.version}? This creates a new version.`)) return;
+    setRollingBack(true);
+    setRollbackError('');
+    try {
+      const response = await fetch(`/api/admin/flags/${selectedFlag.key}/environments/${selectedEnv}/rollback`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-role': selectedEnv === 'prod' ? 'admin' : 'developer' },
+        body: JSON.stringify({
+          actor: 'web-user',
+          reason: rollbackReason,
+          expectedVersion: selectedState.version,
+          targetVersion: item.version
+        })
+      });
+      if (!response.ok) {
+        const body = await response.json();
+        setRollbackError(body.error === 'version_conflict'
+          ? `The configuration changed (current version ${body.currentVersion}). Review it before retrying.`
+          : String(body.error ?? 'Rollback failed'));
+      } else {
+        setRollbackReason('');
+      }
+      await refreshFlags();
+      await fetchAudit(selectedFlag.key);
+    } catch {
+      setRollbackError('Could not complete the rollback or refresh the data. Check the connection and reload.');
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
   return (
     <div className="layout">
       <aside>
@@ -197,7 +238,7 @@ function App() {
               ))}
             </div>
 
-            <form onSubmit={saveConfig} className="card">
+            <form key={`${selectedFlag.key}-${selectedEnv}-${selectedState.version}`} onSubmit={saveConfig} className="card">
               <label><input name="enabled" type="checkbox" defaultChecked={selectedState.config.enabled} /> Turn on</label>
               <label><input name="killSwitch" type="checkbox" defaultChecked={selectedState.config.killSwitch} /> Turn off for everyone</label>
               <p>Separate multiple entries with commas.</p>
@@ -226,8 +267,16 @@ function App() {
 
             <section className="card">
               <h3>Change history</h3>
-              {audit.slice(0, 10).map((item) => (
-                <p key={item.id}>{item.environment} v{item.version} by {item.actor} - {item.reason}</p>
+              <label>Reason for rollback <input value={rollbackReason} onChange={(e) => setRollbackReason(e.target.value)} /></label>
+              {rollbackError && <p role="alert">{rollbackError}</p>}
+              {audit.filter((item) => item.environment === selectedEnv).slice(0, 10).map((item) => (
+                <div key={item.id}>
+                  <p>{item.environment} v{item.version} by {item.actor} - {item.reason}</p>
+                  <details><summary>View configuration</summary><pre>{JSON.stringify(item.afterConfig, null, 2)}</pre></details>
+                  {item.version !== selectedState.version && (
+                    <button type="button" disabled={rollingBack} onClick={() => rollback(item)}>Restore version {item.version}</button>
+                  )}
+                </div>
               ))}
             </section>
           </>

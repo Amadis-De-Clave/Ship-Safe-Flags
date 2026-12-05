@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import { evaluateFlag } from "./evaluator.js";
 import { Repository } from "./repository.js";
-import { authHeaderSchema, createFlagSchema, evaluateSchema, updateEnvironmentSchema } from "./validation.js";
+import { authHeaderSchema, createFlagSchema, evaluateSchema, rollbackEnvironmentSchema, updateEnvironmentSchema } from "./validation.js";
 import { Environment, environments } from "./types.js";
 import { FlagCache } from "./cache.js";
 import { ZodError } from "zod";
@@ -121,6 +121,37 @@ export function createApp({ repository, cache = new FlagCache(), evaluationLogge
   app.get("/api/admin/flags/:key/audit", async (req, res) => {
     const items = await repository.getAudit(req.params.key);
     res.json(items);
+  });
+
+  app.post("/api/admin/flags/:key/environments/:environment/rollback", async (req, res) => {
+    try {
+      const auth = readRole(req);
+      const environment = req.params.environment as Environment;
+      if (!environments.includes(environment)) return res.status(400).json({ error: "invalid_environment" });
+      if (environment === "prod" && auth.role !== "admin") return res.status(403).json({ error: "prod_requires_admin" });
+      if (auth.role === "viewer") return res.status(403).json({ error: "insufficient_role" });
+      const input = rollbackEnvironmentSchema.parse(req.body);
+      const history = await repository.getAudit(req.params.key);
+      const target = history.find((item) => item.environment === environment && item.version === input.targetVersion);
+      if (!target) return res.status(404).json({ error: "audit_version_not_found" });
+      const updated = await repository.updateFlagEnvironment({
+        key: req.params.key,
+        environment,
+        expectedVersion: input.expectedVersion,
+        actor: input.actor,
+        reason: `Rollback to version ${input.targetVersion}: ${input.reason}`,
+        config: target.afterConfig
+      });
+      cache.invalidate(req.params.key, environment);
+      broadcast("flag_changed", { flagKey: req.params.key, environment, version: updated.version, action: "rollback" });
+      return res.json(updated);
+    } catch (error: any) {
+      if (error.message === "not_found") return res.status(404).json({ error: "not_found" });
+      if (String(error.message).startsWith("version_conflict")) {
+        return res.status(409).json({ error: "version_conflict", currentVersion: Number(String(error.message).split(":")[1]) });
+      }
+      return res.status(400).json(errorBody(error));
+    }
   });
 
   app.post("/api/evaluate", async (req, res) => {
