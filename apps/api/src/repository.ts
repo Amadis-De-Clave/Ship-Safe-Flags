@@ -2,6 +2,7 @@ import { Pool } from "pg";
 import { AuditRecord, Environment, FlagConfig, FlagEnvironmentState, FlagRecord } from "./types.js";
 
 export interface Repository {
+  checkHealth(): Promise<void>;
   listFlags(): Promise<FlagRecord[]>;
   getFlag(key: string): Promise<FlagRecord | null>;
   createFlag(input: { key: string; name: string; description: string; actor: string; envConfigs: Partial<Record<Environment, FlagConfig>> }): Promise<FlagRecord>;
@@ -65,6 +66,10 @@ function mapFlagRows(rows: FlagJoinRow[]): FlagRecord[] {
 
 export class PgRepository implements Repository {
   constructor(private readonly pool: Pool) {}
+
+  async checkHealth(): Promise<void> {
+    await this.pool.query("select 1");
+  }
 
   async listFlags(): Promise<FlagRecord[]> {
     const { rows } = await this.pool.query<FlagJoinRow>(
@@ -198,6 +203,8 @@ export class MemoryRepository implements Repository {
   private flags = new Map<string, FlagRecord>();
   private audit: AuditRecord[] = [];
   private nextAuditId = 1;
+
+  async checkHealth(): Promise<void> {}
 
   async listFlags(): Promise<FlagRecord[]> {
     return [...this.flags.values()];
