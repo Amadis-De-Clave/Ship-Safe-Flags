@@ -7,36 +7,39 @@ without changing the application itself. It lets you choose which people can see
 feature, make changes for different environments, and review the change history.
 For example, a team could try a new checkout page with a small group first.
 
-This is a project to explore and run locally, not a public service. Its current
-role headers are not real authentication; see [Access control](#access-control)
-before considering any broader use.
+This project includes a local Keycloak sign-in setup. It is an educational example,
+not a public service; configure a trusted HTTPS identity provider and deployment
+before exposing it to users.
 
 ## Stack
 - TypeScript monorepo (`apps/api`, `apps/web`)
 - Node.js + Express API
 - React + Vite frontend
 - PostgreSQL 17 (source of truth)
+- Keycloak (local OpenID Connect provider)
 - Docker + Docker Compose
 - GitHub Actions CI
 
 ## Architecture
 
 ```text
-+-------------------+            +---------------------+
-| React Admin UI    | --SSE----> | API /api/admin/stream |
-| - list/create/edit|            |                     |
-| - evaluate panel  | --REST---> | Admin API + Eval API|
-+-------------------+            | - validation        |
-                                 | - optimistic lock   |
-                                 | - in-memory cache   |
-                                 +----------+----------+
-                                            |
-                                            v
-                                   +------------------+
-                                   | PostgreSQL 17    |
-                                   | flags/env config |
-                                   | audit history    |
-                                   +------------------+
++-------------------+             +---------------------+
+| React Admin UI    | --OIDC----> | Keycloak            |
+| - list/create/edit|             | signed access token |
+| - evaluate panel  | --Bearer--->+----------+----------+
++-------------------+                        |
+                                             v
+                                  +----------------------+
+                                  | Express API          |
+                                  | verify token/roles   |
+                                  | evaluate + admin API |
+                                  +-----------+----------+
+                                              |
+                                              v
+                                  +----------------------+
+                                  | PostgreSQL 17        |
+                                  | source of truth      |
+                                  +----------------------+
 ```
 
 ## Choosing who sees a feature
@@ -65,7 +68,7 @@ the percentage is 100.
 ```json
 PUT /api/admin/flags/new-checkout/environments/prod
 {
-  "actor": "alice", "reason": "gradual rollout", "expectedVersion": 1,
+  "reason": "gradual rollout", "expectedVersion": 1,
   "config": {
     "enabled": true, "killSwitch": false,
     "allowlist": ["user_123"], "denylist": [],
@@ -85,13 +88,13 @@ Validation failures return `400 {"error":"validation_error","details":[{"path":"
 Every `/api/evaluate` call emits one JSON log line: `type`, `flagKey`, `environment`, `identifierType`, `identifier`, `matchedRule` (`deny|allow|rollout|none`), `decision`, `reason`, `timestamp`. Emails are masked (`j***@example.com`).
 
 ### Migration / backward compatibility
-No DB migration is needed (configs are JSONB). Existing configs without `percentageRollout` behave as 100%, without email/domain lists as empty lists; an environment with no stored config is treated as enabled at 100%. Existing endpoints are unchanged, except that 400 validation errors are now structured as above.
+No DB migration is needed (configs are JSONB). Existing configs without `percentageRollout` behave as 100%, without email/domain lists as empty lists; an environment with no stored config is treated as enabled at 100%. Evaluation remains public; admin endpoints now require a verified bearer token. Validation errors use the structured format above.
 
 ## What you can try
 1. Create a flag (`POST /api/admin/flags`)
 2. Check whether a feature is on for a person (`POST /api/evaluate`)
 3. Change an environment's settings, with a version check to avoid overwriting someone else's changes (`PUT /api/admin/flags/:key/environments/:env`)
-4. See updates in the interface without refreshing the page
+4. See admin changes appear automatically within five seconds
 
 ## Data model / migrations
 Migration: `apps/api/migrations/001_init.sql`
@@ -99,33 +102,35 @@ Migration: `apps/api/migrations/001_init.sql`
 - `flag_environment_configs` (`dev|staging|prod`, `version`, `config` JSONB)
 - `flag_environment_audit` (before/after snapshots)
 
-## Caching + invalidation strategy
-- Read-through in-memory cache keyed by `(flagKey, environment)`
-- TTL: 30s
-- Invalidate on every create/update
-- SSE event broadcasts config change so admin clients refresh immediately
-- If invalidation event is missed, TTL guarantees eventual correction
+## Consistency and operations
+- PostgreSQL is the source of truth; each evaluation reads the current environment config from PostgreSQL. There is no process-local config cache, so multiple API instances do not serve stale decisions after updates.
+- The admin screen refreshes every five seconds rather than relying on per-process Server-Sent Events.
+- `GET /health` checks that the process is responding. `GET /ready` checks PostgreSQL connectivity and returns `503` when the database is unavailable.
+- `GET /metrics` exposes process uptime and bounded-cardinality request counters in Prometheus text format. It is intended for private-network scraping.
 
 ## Rollback/audit explanation
 - Every update writes immutable audit rows with `before_config` and `after_config`
-- Restore a historical configuration from the selected environment's change history, or use `POST /api/admin/flags/:key/environments/:environment/rollback` with `actor`, `reason`, `expectedVersion` (the current version), and `targetVersion` (the version to restore).
+- Restore a historical configuration from the selected environment's change history, or use `POST /api/admin/flags/:key/environments/:environment/rollback` with `reason`, `expectedVersion` (the current version), and `targetVersion` (the version to restore).
 - Rollback writes the historical snapshot as a new version and records the target version and reason in a new audit entry. A stale `expectedVersion` returns `409` without changing the configuration. The same role checks as regular updates apply.
 
 ## Incident coverage in v1
 - **Bad rollout to all users**: `killSwitch` at env level + audit trail to identify change
 - **Two editors collision**: `expectedVersion` check returns `409 version_conflict`
-- **Stale cache after rollback/update**: immediate invalidation + TTL safety net
-- **Backend restart during config changes**: Postgres is source of truth; cache rebuilds from DB
-- **High eval traffic**: stateless eval endpoint + memory cache avoids DB read per request
+- **Multiple API instances**: evaluation reads committed configuration from PostgreSQL; no per-instance cache invalidation is required
+- **Database unavailable**: readiness returns `503`; evaluation reports an internal error instead of serving stale configuration
+- **High evaluation traffic**: each evaluation reads PostgreSQL; load test and size connection capacity before scaling
 
 ## Access control
-The API reads roles from request headers:
+The API reads roles from verified OIDC access tokens:
 - `viewer`: read-only
 - `developer`: create/update non-prod
 - `admin`: required for prod updates
 
-These headers can be supplied by a caller, so they do not prove a person's identity.
-They are suitable for the local example only, not for protecting an exposed service.
+The API validates RS256 access tokens against the configured issuer, audience, and
+JWKS, then maps the `shipsafe-api` client roles to viewer, developer, or admin.
+Audit actors come from the verified token subject; submitted actor and role headers
+are ignored. The API rejects unauthenticated admin access and requires admin for
+production configuration changes.
 
 ## Why companies care
 | Feature | Why needed | Incident/risk prevented | Trade-off |
@@ -135,22 +140,23 @@ They are suitable for the local example only, not for protecting an exposed serv
 | Optimistic concurrency | Safe collaboration | Silent overwrite of teammate edits | UI must handle 409 conflicts |
 | Audit history | Compliance + forensics | No answer to "who changed prod?" | Storage overhead |
 | Environment-specific config | Safer promotion path | Dev rules accidentally hitting prod | More config surface to manage |
-| SSE updates | Faster incident response in UI | Operators working on stale state | One-way channel only |
+| Admin polling | Updated configurations appear without manual reload | Editors viewing stale state | Five-second refresh adds periodic requests |
 
 ## What the example includes
 - Separate settings and version checks for each environment
 - Clear rules for deciding who can see a feature
 - A history of changes
-- Simple role checks for demonstration, not verified identities
-- Automatic interface updates
+- Role-based access from verified OIDC identities
+- OIDC-authenticated admin interface and protected API
+- Database readiness checks, Prometheus-format metrics, and PostgreSQL integration tests
 - Automated tests and checks
 
 ## Benchmark approach/results (initial)
 Approach:
 - Evaluate pure rule engine in-process (hash + rule checks) to estimate raw evaluator cost
-- Then benchmark HTTP endpoint with warm cache (`autocannon` recommended)
+- The HTTP endpoint now reads PostgreSQL on each evaluation; rerun load tests against the current implementation before using prior HTTP throughput numbers.
 
-Initial local micro-benchmark (pure evaluator loop, 100k evals):
+Initial local micro-benchmark (pure evaluator loop, 100k evals; this measures only in-process evaluation):
 - ~598k evaluations/sec on GitHub-hosted Linux runner class CPU equivalent
 - HTTP performance depends on deployment and is expected to be lower
 
@@ -158,7 +164,7 @@ Initial local micro-benchmark (pure evaluator loop, 100k evals):
 
 **Approach**
 - Executed mixed-path load testing with k6 against the local Docker deployment:
-  - `POST /api/evaluate` (evaluation hot path)
+  - `POST /api/evaluate` (database-backed evaluation path)
   - `GET /api/admin/flags` (admin read path)
   - `PUT /api/admin/flags/:key/environments/:env` (concurrent write path with optimistic concurrency)
 - Scenario mix: **48 total VUs**  
@@ -168,6 +174,7 @@ Initial local micro-benchmark (pure evaluator loop, 100k evals):
 - Seeded benchmark data (`bench-flag`) and ran tests from Windows using Dockerized k6.
 
 **Results (local baseline — July 9, 2026)**
+- These results predate the change to database-backed evaluation and are not a current throughput baseline; rerun the workload before comparing performance.
 - Completed approximately **380K–416K requests in 60 seconds** across the mixed workload runs.
 - Observed **0 interrupted iterations** in completed runs.
 - Verified concurrent update behavior under write contention with optimistic concurrency controls (conflict-safe update semantics).
@@ -177,8 +184,10 @@ Initial local micro-benchmark (pure evaluator loop, 100k evals):
 - Throughput and latency will vary by machine resources, container runtime settings, network path, and Postgres tuning.
 - For production-grade benchmarking, run the same k6 scenarios in an environment that mirrors production infrastructure.
 
-## Local dev
+## Local development
+Copy `.env.example` to `.env`, replace the placeholder with a unique local Keycloak bootstrap password, and start the services. The local Keycloak setup uses development-mode HTTP and is not suitable for exposure outside your machine.
 ```bash
+cp .env.example .env
 npm ci
 npm run -w apps/api lint
 npm run -w apps/api test
@@ -188,7 +197,9 @@ npm run -w apps/web build
 docker compose up --build
 ```
 
-CI (`.github/workflows/ci.yml`) runs these same lint/test/build commands on every push to `main` and on pull requests, plus Docker image builds for the API and web apps. API tests use an in-memory repository, so no database is needed in CI.
+Open Keycloak at http://localhost:8081 and create users in the `shipsafe` realm. Assign each user a client role under `shipsafe-api`: `viewer` (read-only), `developer` (create flags and edit non-production), or `admin` (also edit production). The local admin console credentials come from `.env`; do not reuse them elsewhere. The realm is configured with PKCE and an audience for the API.
+
+CI (`.github/workflows/ci.yml`) runs API unit/auth tests, PostgreSQL integration tests, web checks, and Docker image builds for the API and web apps.
 
 Open:
 - UI: http://localhost:5173
@@ -206,13 +217,25 @@ The separate checkout demo evaluates a flag for two simulated customers and show
 
 The demo requests the evaluation API each time views are refreshed; it does not cache or automatically refresh decisions. Network errors, non-success responses, malformed responses, and a three-second timeout all display an error and fall back to standard checkout. Client-side feature flags are not authorization, and this example must not be used to protect sensitive functionality or data.
 
-For a private container setup and the access-control notes, see [DEPLOYMENT.md](DEPLOYMENT.md).
+For the production-like container setup and identity-provider requirements, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Database-backed integration tests
+
+The PostgreSQL integration test verifies behavior across two API app instances,
+concurrent version-checked updates, rollback, audit history, and readiness. It is
+skipped by default unless `TEST_DATABASE_URL` is set. Start the local stack first
+(which applies the schema), then run it against the local development database:
+```bash
+TEST_DATABASE_URL=postgresql://shipsafe@localhost:5432/shipsafe npm run -w apps/api test:integration
+```
+
+The normal API test suite remains fast and uses an in-memory repository.
 
 ## API quick examples
 ```bash
 curl -X POST http://localhost:3000/api/admin/flags \
-  -H 'content-type: application/json' -H 'x-role: developer' \
-  -d '{"key":"new-checkout","name":"New Checkout","description":"","actor":"alice"}'
+  -H 'content-type: application/json' -H 'Authorization: Bearer <access-token>' \
+  -d '{"key":"new-checkout","name":"New Checkout","description":""}'
 
 curl -X POST http://localhost:3000/api/evaluate \
   -H 'content-type: application/json' \

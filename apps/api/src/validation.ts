@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { environments, roles } from "./types.js";
+import { environments } from "./types.js";
 
 const attributeRuleSchema = z
   .object({
@@ -16,7 +16,6 @@ const attributeRuleSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "in requires values" });
     }
   });
-
 const emailSchema = z
   .string()
   .trim()
@@ -65,7 +64,7 @@ export const createFlagSchema = z.object({
   key: z.string().min(2).regex(/^[a-z0-9-]+$/),
   name: z.string().min(2),
   description: z.string().default(""),
-  actor: z.string().min(1),
+  actor: z.string().min(1).optional(),
   environments: z
     .object({
       dev: configSchema.optional(),
@@ -76,14 +75,14 @@ export const createFlagSchema = z.object({
 });
 
 export const updateEnvironmentSchema = z.object({
-  actor: z.string().min(1),
+  actor: z.string().min(1).optional(),
   reason: z.string().min(1).default("configuration update"),
   expectedVersion: z.number().int().positive(),
   config: configSchema
 });
 
 export const rollbackEnvironmentSchema = z.object({
-  actor: z.string().trim().min(1),
+  actor: z.string().trim().min(1).optional(),
   reason: z.string().trim().min(1),
   expectedVersion: z.number().int().positive(),
   targetVersion: z.number().int().positive()
@@ -100,9 +99,4 @@ export const evaluateSchema = z.object({
       attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.union([z.string(), z.number(), z.boolean()]))])).default({})
     })
     .default({ attributes: {} })
-});
-
-export const authHeaderSchema = z.object({
-  role: z.enum(roles).default("viewer"),
-  user: z.string().min(1).default("system")
 });
