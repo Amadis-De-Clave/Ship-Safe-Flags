@@ -11,6 +11,8 @@ This project includes a local Keycloak sign-in setup. It is an educational examp
 not a public service; configure a trusted HTTPS identity provider and deployment
 before exposing it to users.
 
+See the [local setup and demo screenshots](docs/screenshots.md) for a visual walkthrough.
+
 ## Stack
 - TypeScript monorepo (`apps/api`, `apps/web`)
 - Node.js + Express API
