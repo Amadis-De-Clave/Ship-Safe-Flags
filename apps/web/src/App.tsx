@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type Keycloak from 'keycloak-js';
 import './App.css';
 
 type Env = 'dev' | 'staging' | 'prod';
@@ -47,7 +48,7 @@ const defaultConfig = (key: string, env: Env): Config => ({
   salt: `${key}-${env}`
 });
 
-function App() {
+function App({ keycloak }: { keycloak: Keycloak }) {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [selectedKey, setSelectedKey] = useState<string>('');
   const [selectedEnv, setSelectedEnv] = useState<Env>('dev');
@@ -63,51 +64,67 @@ function App() {
   const [rollingBack, setRollingBack] = useState(false);
   const [evalCountry, setEvalCountry] = useState('US');
   const [evalResult, setEvalResult] = useState<any>(null);
+  const [loadError, setLoadError] = useState('');
 
   const selectedFlag = useMemo(() => flags.find((f) => f.key === selectedKey), [flags, selectedKey]);
   const selectedState = selectedFlag?.environments[selectedEnv];
 
+  const adminFetch = async (url: string, init: RequestInit = {}) => {
+    await keycloak.updateToken(30);
+    if (!keycloak.token) throw new Error('Sign-in expired');
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${keycloak.token}`);
+    return fetch(url, { ...init, headers });
+  };
+
   const refreshFlags = async () => {
-    const response = await fetch('/api/admin/flags');
+    const response = await adminFetch('/api/admin/flags');
+    if (!response.ok) throw new Error(`Could not load switches (HTTP ${response.status})`);
     const body = await response.json();
     setFlags(body);
     if (!selectedKey && body[0]) setSelectedKey(body[0].key);
   };
 
   useEffect(() => {
-    refreshFlags();
-    const stream = new EventSource('/api/admin/stream');
-    stream.addEventListener('flag_changed', () => {
-      refreshFlags();
-      if (selectedKey) fetchAudit(selectedKey);
-    });
-    return () => stream.close();
+    const refresh = async () => {
+      try {
+        await refreshFlags();
+        if (selectedKey) await fetchAudit(selectedKey);
+        setLoadError('');
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : 'Could not refresh data');
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
   }, [selectedKey]);
 
   const fetchAudit = async (key: string) => {
-    const response = await fetch(`/api/admin/flags/${key}/audit`);
+    const response = await adminFetch(`/api/admin/flags/${key}/audit`);
+    if (!response.ok) throw new Error(`Could not load history (HTTP ${response.status})`);
     setAudit(await response.json());
   };
 
-  useEffect(() => {
-    if (selectedKey) fetchAudit(selectedKey);
-  }, [selectedKey]);
-
   const createFlag = async (e: FormEvent) => {
     e.preventDefault();
-    await fetch('/api/admin/flags', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-role': 'developer' },
-      body: JSON.stringify({
-        key: createKey,
-        name: createName,
-        description: createDescription,
-        actor: 'web-user',
-        environments: { dev: { ...defaultConfig(createKey, 'dev'), enabled: true, percentageRollout: 100 } }
-      })
-    });
-    await refreshFlags();
-    setSelectedKey(createKey);
+    try {
+      const response = await adminFetch('/api/admin/flags', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          key: createKey,
+          name: createName,
+          description: createDescription,
+          environments: { dev: { ...defaultConfig(createKey, 'dev'), enabled: true, percentageRollout: 100 } }
+        })
+      });
+      if (!response.ok) throw new Error(`Could not create switch (HTTP ${response.status})`);
+      await refreshFlags();
+      setSelectedKey(createKey);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Could not create switch');
+    }
   };
 
   const saveConfig = async (e: FormEvent<HTMLFormElement>) => {
@@ -131,28 +148,31 @@ function App() {
       denyEmailDomains: csv(form.get('denyEmailDomains'))
     };
 
-    const response = await fetch(`/api/admin/flags/${selectedFlag.key}/environments/${selectedEnv}`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-role': selectedEnv === 'prod' ? 'admin' : 'developer' },
-      body: JSON.stringify({
-        actor: 'web-user',
-        reason: 'edited in UI',
-        expectedVersion: selectedState.version,
-        config
-      })
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      setSaveError(
-        Array.isArray(body.details)
-          ? body.details.map((d: { path: string; message: string }) => `${d.path}: ${d.message}`).join('; ')
-          : String(body.error ?? 'save failed')
-      );
-    } else {
-      setSaveError('');
+    try {
+      const response = await adminFetch(`/api/admin/flags/${selectedFlag.key}/environments/${selectedEnv}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          reason: 'edited in UI',
+          expectedVersion: selectedState.version,
+          config
+        })
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        setSaveError(
+          Array.isArray(body.details)
+            ? body.details.map((d: { path: string; message: string }) => `${d.path}: ${d.message}`).join('; ')
+            : String(body.error ?? 'save failed')
+        );
+      } else {
+        setSaveError('');
+      }
+      await refreshFlags();
+      await fetchAudit(selectedFlag.key);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save changes');
     }
-    await refreshFlags();
-    await fetchAudit(selectedFlag.key);
   };
 
   const runEval = async () => {
@@ -179,11 +199,10 @@ function App() {
     setRollingBack(true);
     setRollbackError('');
     try {
-      const response = await fetch(`/api/admin/flags/${selectedFlag.key}/environments/${selectedEnv}/rollback`, {
+      const response = await adminFetch(`/api/admin/flags/${selectedFlag.key}/environments/${selectedEnv}/rollback`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-role': selectedEnv === 'prod' ? 'admin' : 'developer' },
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          actor: 'web-user',
           reason: rollbackReason,
           expectedVersion: selectedState.version,
           targetVersion: item.version
@@ -210,6 +229,7 @@ function App() {
     <div className="layout">
       <aside>
         <h2>ShipSafe Flags</h2>
+        <button type="button" onClick={() => void keycloak.logout()}>Sign out</button>
         <form onSubmit={createFlag}>
           <h3>Create a feature switch</h3>
           <input value={createKey} onChange={(e) => setCreateKey(e.target.value)} placeholder="switch-key" aria-label="Switch key" />
@@ -226,6 +246,7 @@ function App() {
       </aside>
 
       <main>
+        {loadError && <p role="alert">{loadError}</p>}
         {!selectedFlag && <p>No feature switches yet.</p>}
         {selectedFlag && selectedState && (
           <>

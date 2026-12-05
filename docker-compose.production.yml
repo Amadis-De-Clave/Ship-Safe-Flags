@@ -16,6 +16,13 @@ services:
     environment:
       DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL to a managed PostgreSQL URL}"
       PORT: "3000"
+      OIDC_ISSUER: "${OIDC_ISSUER:?Set OIDC_ISSUER}"
+      OIDC_JWKS_URL: "${OIDC_JWKS_URL:?Set OIDC_JWKS_URL}"
+      OIDC_AUDIENCE: "${OIDC_AUDIENCE:?Set OIDC_AUDIENCE}"
+      OIDC_BROWSER_URL: "${OIDC_BROWSER_URL:?Set OIDC_BROWSER_URL}"
+      OIDC_REALM: "${OIDC_REALM:?Set OIDC_REALM}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID}"
+      CORS_ORIGINS: "${CORS_ORIGINS:?Set CORS_ORIGINS to the trusted web origin(s)}"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -33,7 +40,7 @@ services:
       - "127.0.0.1:${WEB_PORT:-8080}:80"
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health >/dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ready >/dev/null"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -1,4 +1,16 @@
 services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KEYCLOAK_ADMIN_USER:?Set KEYCLOAK_ADMIN_USER}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}"
+      KC_HOSTNAME: "http://localhost:8081"
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - keycloak-data:/opt/keycloak/data
   postgres:
     image: postgres:17
     environment:
@@ -6,7 +18,7 @@ services:
       POSTGRES_DB: shipsafe
       POSTGRES_HOST_AUTH_METHOD: trust
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U shipsafe -d shipsafe"]
       interval: 2s
@@ -21,11 +33,18 @@ services:
     environment:
       DATABASE_URL: postgresql://shipsafe@postgres:5432/shipsafe
       PORT: 3000
+      OIDC_ISSUER: http://localhost:8081/realms/shipsafe
+      OIDC_JWKS_URL: http://keycloak:8080/realms/shipsafe/protocol/openid-connect/certs
+      OIDC_AUDIENCE: shipsafe-api
+      OIDC_BROWSER_URL: http://localhost:8081
+      OIDC_REALM: shipsafe
+      OIDC_CLIENT_ID: shipsafe-web
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     command: sh -c "npm run -w apps/api migrate && npm run -w apps/api dev"
 
   web:
@@ -39,4 +58,7 @@ services:
     depends_on:
       - api
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+
+volumes:
+  keycloak-data:
