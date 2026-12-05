@@ -82,6 +82,13 @@ export const updateEnvironmentSchema = z.object({
   config: configSchema
 });
 
+export const rollbackEnvironmentSchema = z.object({
+  actor: z.string().trim().min(1),
+  reason: z.string().trim().min(1),
+  expectedVersion: z.number().int().positive(),
+  targetVersion: z.number().int().positive()
+});
+
 export const evaluateSchema = z.object({
   flagKey: z.string().min(1),
   environment: z.enum(environments),

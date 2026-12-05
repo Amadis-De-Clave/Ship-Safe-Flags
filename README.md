@@ -108,7 +108,8 @@ Migration: `apps/api/migrations/001_init.sql`
 
 ## Rollback/audit explanation
 - Every update writes immutable audit rows with `before_config` and `after_config`
-- Rollback UI endpoint is not implemented yet, but history snapshots make rollback straightforward by writing an older `after_config` as a new version
+- Restore a historical configuration from the selected environment's change history, or use `POST /api/admin/flags/:key/environments/:environment/rollback` with `actor`, `reason`, `expectedVersion` (the current version), and `targetVersion` (the version to restore).
+- Rollback writes the historical snapshot as a new version and records the target version and reason in a new audit entry. A stale `expectedVersion` returns `409` without changing the configuration. The same role checks as regular updates apply.
 
 ## Incident coverage in v1
 - **Bad rollout to all users**: `killSwitch` at env level + audit trail to identify change
