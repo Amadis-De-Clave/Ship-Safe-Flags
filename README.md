@@ -187,9 +187,14 @@ Initial local micro-benchmark (pure evaluator loop, 100k evals; this measures on
 - For production-grade benchmarking, run the same k6 scenarios in an environment that mirrors production infrastructure.
 
 ## Local development
-Use Node.js 22 for local npm commands. Copy `.env.example` to `.env`, replace the placeholder with a unique local Keycloak bootstrap password, and start the services. The local Keycloak setup uses development-mode HTTP and is not suitable for exposure outside your machine.
+Use Node.js 22 for local npm commands. If you have an existing local installation,
+follow the [backup and migration instructions](docs/local-recovery.md) **before**
+running `docker compose up`: the new PostgreSQL volume starts empty and does not
+automatically copy your existing flags. For a fresh installation, copy `.env.example`
+to `.env` and replace the placeholder with a unique local Keycloak bootstrap password.
+Do not overwrite an existing `.env`. The local Keycloak setup uses development-mode
+HTTP and is not suitable for exposure outside your machine.
 ```bash
-cp .env.example .env
 npm ci
 npm run -w apps/api lint
 npm run -w apps/api test
@@ -198,6 +203,11 @@ npm run -w apps/web test
 npm run -w apps/web build
 docker compose up --build
 ```
+
+PostgreSQL and Keycloak use separate Docker volumes. Container recreation preserves
+those volumes, but deleting them deletes their data; a volume is not a backup.
+See the [local recovery guide](docs/local-recovery.md) for a backup and isolated
+restore drill. The PostgreSQL backup does not include Keycloak users or credentials.
 
 Open Keycloak at http://localhost:8081 and create users in the `shipsafe` realm. Assign each user a client role under `shipsafe-api`: `viewer` (read-only), `developer` (create flags and edit non-production), or `admin` (also edit production). The local admin console credentials come from `.env`; do not reuse them elsewhere. The realm is configured with PKCE and an audience for the API.
 
