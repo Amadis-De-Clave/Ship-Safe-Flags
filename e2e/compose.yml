@@ -1,0 +1,51 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: "http://localhost:18081"
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - ${E2E_REALM_PATH}:/opt/keycloak/data/import/realm.json:ro
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: shipsafe
+      POSTGRES_DB: shipsafe
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipsafe -d shipsafe"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: build
+    environment:
+      DATABASE_URL: postgresql://shipsafe@postgres:5432/shipsafe
+      OIDC_ISSUER: http://localhost:18081/realms/shipsafe
+      OIDC_JWKS_URL: http://keycloak:8080/realms/shipsafe/protocol/openid-connect/certs
+      OIDC_AUDIENCE: shipsafe-api
+      OIDC_BROWSER_URL: http://localhost:18081
+      OIDC_REALM: shipsafe
+      OIDC_CLIENT_ID: shipsafe-web
+      CORS_ORIGINS: http://localhost:15173
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: sh -c "npm run -w apps/api migrate && npm run -w apps/api dev"
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      target: build
+    environment:
+      VITE_API_URL: http://api:3000
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:15173:5173"

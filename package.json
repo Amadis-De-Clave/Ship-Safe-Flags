@@ -8,6 +8,10 @@
   "scripts": {
     "build": "npm run --workspaces build",
     "test": "npm run --workspaces test",
-    "lint": "npm run --workspaces lint"
+    "lint": "npm run --workspaces lint",
+    "test:e2e": "node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

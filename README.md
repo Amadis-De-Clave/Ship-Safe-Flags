@@ -211,7 +211,7 @@ restore drill. The PostgreSQL backup does not include Keycloak users or credenti
 
 Open Keycloak at http://localhost:8081 and create users in the `shipsafe` realm. Assign each user a client role under `shipsafe-api`: `viewer` (read-only), `developer` (create flags and edit non-production), or `admin` (also edit production). The local admin console credentials come from `.env`; do not reuse them elsewhere. The realm is configured with PKCE and an audience for the API.
 
-CI (`.github/workflows/ci.yml`) runs API unit/auth tests, PostgreSQL integration tests, web checks, and Docker image builds for the API and web apps.
+CI (`.github/workflows/ci.yml`) runs API unit/auth tests, PostgreSQL integration tests, web checks, Docker image builds, and a real-browser sign-in and role-permission test.
 
 Open:
 - UI: http://localhost:5173
@@ -250,6 +250,30 @@ TEST_DATABASE_URL=postgresql://shipsafe@localhost:5432/shipsafe npm run -w apps/
 ```
 
 The normal API test suite remains fast and uses an in-memory repository.
+
+## Browser sign-in test
+
+To run the end-to-end test locally, start Docker Desktop and install Node.js 22.
+From the repository root:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+On Linux, Playwright may also require system libraries; use
+`npx playwright install --with-deps chromium` when needed. The test starts a
+separate Docker Compose project with temporary PostgreSQL and Keycloak data,
+generates temporary test accounts and a random password, and uses ports 15173
+and 18081 on localhost. Those ports must be free. It removes the test containers,
+volumes, and built images afterward; it does not use or alter the regular local
+stack, its `.env`, or your accounts. If the process is forcibly interrupted,
+check for the uniquely named `shipsafe-e2e-*` resources before cleanup.
+
+Chromium signs in through Keycloak, checks viewer, developer, and admin permissions,
+and signs out. This is a local integration test, not a production deployment or
+proof that every security and browser scenario has been covered.
 
 ## API quick examples
 ```bash
