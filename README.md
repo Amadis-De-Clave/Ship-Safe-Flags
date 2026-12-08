@@ -187,7 +187,7 @@ Initial local micro-benchmark (pure evaluator loop, 100k evals; this measures on
 - For production-grade benchmarking, run the same k6 scenarios in an environment that mirrors production infrastructure.
 
 ## Local development
-Copy `.env.example` to `.env`, replace the placeholder with a unique local Keycloak bootstrap password, and start the services. The local Keycloak setup uses development-mode HTTP and is not suitable for exposure outside your machine.
+Use Node.js 22 for local npm commands. Copy `.env.example` to `.env`, replace the placeholder with a unique local Keycloak bootstrap password, and start the services. The local Keycloak setup uses development-mode HTTP and is not suitable for exposure outside your machine.
 ```bash
 cp .env.example .env
 npm ci
@@ -210,7 +210,15 @@ Open:
 
 ## Checkout consumer demo
 
-The separate checkout demo evaluates a flag for two simulated customers and shows either an express one-step checkout or a standard two-step checkout. No payment is processed. To try targeting and rollback:
+The separate checkout demo evaluates a flag for two simulated customers and shows either an express one-step checkout or a standard two-step checkout. No payment is processed.
+
+In the admin editor, leave **Allowed countries** blank to remove the country rule.
+Country values are case-sensitive. Other attribute rules are preserved when saving
+and apply according to rule precedence; they can be inspected in the editor and
+changed through the API. Country rules that the editor cannot represent are also
+preserved and must be changed through the API.
+
+To try targeting and rollback:
 
 1. In the admin UI, create a flag with key `new-checkout`.
 2. Select its development environment. Turn it on, set **People allowed (IDs)** to `user_123`, **Allowed countries** to `US`, and **Percent of people included** to `0`; save.

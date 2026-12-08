@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import type Keycloak from 'keycloak-js';
+import { countryEditor, updateCountryRules } from './attributeRules';
+import type { AttributeRule } from './attributeRules';
 import './App.css';
 
 type Env = 'dev' | 'staging' | 'prod';
@@ -10,7 +12,7 @@ type Config = {
   killSwitch: boolean;
   allowlist: string[];
   denylist: string[];
-  attributeRules: Array<{ attribute: string; operator: 'equals' | 'in'; value?: string; values?: string[] }>;
+  attributeRules: AttributeRule[];
   percentageRollout: number;
   salt: string;
   allowEmails?: string[];
@@ -68,6 +70,7 @@ function App({ keycloak }: { keycloak: Keycloak }) {
 
   const selectedFlag = useMemo(() => flags.find((f) => f.key === selectedKey), [flags, selectedKey]);
   const selectedState = selectedFlag?.environments[selectedEnv];
+  const country = selectedState ? countryEditor(selectedState.config.attributeRules) : null;
 
   const adminFetch = async (url: string, init: RequestInit = {}) => {
     await keycloak.updateToken(30);
@@ -139,7 +142,7 @@ function App({ keycloak }: { keycloak: Keycloak }) {
       killSwitch: form.get('killSwitch') === 'on',
       allowlist,
       denylist,
-      attributeRules: [{ attribute: 'country', operator: 'in', values: String(form.get('countries') ?? '').split(',').map((x) => x.trim()).filter(Boolean) }],
+      attributeRules: updateCountryRules(selectedState.config.attributeRules, String(form.get('countries') ?? '')),
       percentageRollout,
       salt: String(form.get('salt') ?? `${selectedFlag.key}-${selectedEnv}`),
       allowEmails: csv(form.get('allowEmails')),
@@ -266,7 +269,16 @@ function App({ keycloak }: { keycloak: Keycloak }) {
               <p>Separate multiple entries with commas.</p>
               <label>People allowed (IDs) <input name="allowlist" defaultValue={selectedState.config.allowlist.join(',')} /></label>
               <label>People blocked (IDs) <input name="denylist" defaultValue={selectedState.config.denylist.join(',')} /></label>
-              <label>Allowed countries <input name="countries" defaultValue={(selectedState.config.attributeRules[0]?.values ?? []).join(',')} /></label>
+              <label>Allowed countries <input name="countries" defaultValue={country?.value} disabled={!country?.editable} /></label>
+              {country?.editable
+                ? <p>Leave blank for no country rule. Country values are case-sensitive.</p>
+                : <p>The existing country rules cannot be edited here. They will be preserved when saving; use the API to change them.</p>}
+              {selectedState.config.attributeRules.some((rule) => rule.attribute !== 'country') && (
+                <p>Additional attribute rules are preserved when saving and still apply according to rule precedence. Use the API to change them.</p>
+              )}
+              {selectedState.config.attributeRules.length > 0 && (
+                <details><summary>View current attribute rules</summary><pre>{JSON.stringify(selectedState.config.attributeRules, null, 2)}</pre></details>
+              )}
               <label>Allowed email addresses <input name="allowEmails" defaultValue={(selectedState.config.allowEmails ?? []).join(',')} /></label>
               <label>Blocked email addresses <input name="denyEmails" defaultValue={(selectedState.config.denyEmails ?? []).join(',')} /></label>
               <label>Allowed email domains <input name="allowEmailDomains" defaultValue={(selectedState.config.allowEmailDomains ?? []).join(',')} /></label>
